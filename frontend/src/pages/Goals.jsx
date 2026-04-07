@@ -1,90 +1,127 @@
-import { useEffect, useState } from 'react';
-import { goalService } from '../services/goalService';
-import Modal from '../components/Modal';
-import Spinner from '../components/Spinner';
+import { useState } from 'react';
+import { demoGoals, demoTasks } from '../data/demoData';
 
-const STATUS_BADGE = { active: 'badge-active', completed: 'badge-completed', abandoned: 'badge-abandoned' };
+function ProgressRing({ percent, size = 64, stroke = 7, color = '#3B82F6' }) {
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const offset = circ - (percent / 100) * circ;
+  return (
+    <svg width={size} height={size}>
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#F3F4F6" strokeWidth={stroke} />
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth={stroke}
+        strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round"
+        transform={`rotate(-90 ${size/2} ${size/2})`} style={{ transition: 'stroke-dashoffset 0.6s ease' }} />
+      <text x={size/2} y={size/2 + 4} textAnchor="middle" fontSize="13" fontWeight="600" fill="#1F2937">{percent}%</text>
+    </svg>
+  );
+}
+
+const STATUS_COLOR = {
+  active: 'bg-blue-100 text-blue-700',
+  completed: 'bg-green-100 text-green-700',
+  abandoned: 'bg-gray-100 text-gray-500',
+};
 
 export default function Goals() {
-  const [goals, setGoals] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [editGoal, setEditGoal] = useState(null);
-  const [form, setForm] = useState({ title: '', description: '', target_date: '', status: 'active' });
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [goals] = useState(demoGoals);
+  const [selected, setSelected] = useState(null);
+  const [filter, setFilter] = useState('all');
 
-  const fetch = () => goalService.getAll().then(r => setGoals(r.data.data || [])).finally(() => setLoading(false));
-  useEffect(() => { fetch(); }, []);
-
-  const openCreate = () => { setEditGoal(null); setForm({ title: '', description: '', target_date: '', status: 'active' }); setError(''); setShowModal(true); };
-  const openEdit = (g) => { setEditGoal(g); setForm({ title: g.title, description: g.description || '', target_date: g.target_date || '', status: g.status }); setError(''); setShowModal(true); };
-
-  const handleSave = async (e) => {
-    e.preventDefault(); setSaving(true); setError('');
-    try {
-      if (editGoal) { await goalService.update(editGoal.id, form); }
-      else { await goalService.create(form); }
-      setShowModal(false); fetch();
-    } catch (err) { setError(err.response?.data?.message || 'Error saving goal'); }
-    finally { setSaving(false); }
-  };
-
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this goal?')) return;
-    await goalService.delete(id); fetch();
-  };
-
-  if (loading) return <div className="flex items-center justify-center h-64"><Spinner /></div>;
+  const filtered = filter === 'all' ? goals : goals.filter(g => g.status === filter);
+  const selectedGoalTasks = selected ? demoTasks.filter(t => t.goal_id === selected.id) : [];
+  const doneTasks = selectedGoalTasks.filter(t => t.is_completed).length;
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div><h2 className="text-2xl font-heading font-bold text-gray-800">My Goals</h2><p className="text-gray-500 text-sm mt-0.5">Track what matters most</p></div>
-        <button onClick={openCreate} className="btn-primary flex items-center gap-2">＋ New Goal</button>
-      </div>
-
-      {goals.length === 0 ? (
-        <div className="card text-center py-16">
-          <div className="text-5xl mb-3">🎯</div>
-          <p className="text-gray-500 font-medium">No goals yet. Create your first goal!</p>
-          <button onClick={openCreate} className="btn-primary mt-4">Create Goal</button>
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h2 className="text-2xl font-heading font-bold text-gray-800">My Goals</h2>
+          <p className="text-gray-500 text-sm mt-0.5">Track what matters most</p>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {goals.map(g => (
-            <div key={g.id} className="card hover:shadow-md transition-shadow group">
-              <div className="flex items-start justify-between mb-2">
-                <span className={STATUS_BADGE[g.status]}>{g.status}</span>
-                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button onClick={() => openEdit(g)} className="p-1.5 text-gray-400 hover:text-blue-600 rounded transition-colors">✏️</button>
-                  <button onClick={() => handleDelete(g.id)} className="p-1.5 text-gray-400 hover:text-red-500 rounded transition-colors">🗑️</button>
-                </div>
-              </div>
-              <h3 className="font-heading font-semibold text-gray-800 text-lg mb-1">{g.title}</h3>
-              {g.description && <p className="text-gray-500 text-sm line-clamp-2 mb-2">{g.description}</p>}
-              {g.target_date && <p className="text-xs text-blue-600 font-medium">📅 Due: {new Date(g.target_date).toLocaleDateString()}</p>}
-            </div>
+        <div className="flex gap-2">
+          {['all', 'active', 'completed'].map(f => (
+            <button key={f} onClick={() => setFilter(f)}
+              className={`px-3 py-1.5 rounded-lg text-sm font-medium capitalize transition-colors ${filter === f ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+              {f}
+            </button>
           ))}
         </div>
-      )}
+      </div>
 
-      <Modal isOpen={showModal} onClose={() => setShowModal(false)} title={editGoal ? 'Edit Goal' : 'Create New Goal'}>
-        {error && <div className="bg-red-50 border border-red-200 text-red-600 rounded-lg p-3 text-sm mb-4">{error}</div>}
-        <form onSubmit={handleSave} className="space-y-4">
-          <div><label className="label">Goal Title *</label><input className="input" placeholder="e.g. Master Data Structures" value={form.title} onChange={e => setForm({...form, title: e.target.value})} required /></div>
-          <div><label className="label">Description</label><textarea className="input" rows={3} placeholder="What do you want to achieve?" value={form.description} onChange={e => setForm({...form, description: e.target.value})} /></div>
-          <div><label className="label">Target Date</label><input className="input" type="date" value={form.target_date} onChange={e => setForm({...form, target_date: e.target.value})} /></div>
-          {editGoal && <div><label className="label">Status</label>
-            <select className="input" value={form.status} onChange={e => setForm({...form, status: e.target.value})}>
-              <option value="active">Active</option><option value="completed">Completed</option><option value="abandoned">Abandoned</option>
-            </select></div>}
-          <div className="flex gap-3 pt-2">
-            <button type="submit" disabled={saving} className="btn-primary flex-1">{saving ? 'Saving...' : (editGoal ? 'Update Goal' : 'Create Goal')}</button>
-            <button type="button" onClick={() => setShowModal(false)} className="btn-secondary flex-1">Cancel</button>
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {filtered.map(g => {
+          const ringColor = g.progress === 100 ? '#10B981' : g.progress >= 60 ? '#3B82F6' : '#F59E0B';
+          return (
+            <div key={g.id} onClick={() => setSelected(g === selected ? null : g)}
+              className={`card cursor-pointer hover:shadow-md transition-all border-2 ${selected?.id === g.id ? 'border-blue-400' : 'border-transparent'}`}>
+              <div className="flex items-start gap-4">
+                <ProgressRing percent={g.progress} color={ringColor} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-start justify-between gap-2 mb-1">
+                    <h3 className="font-heading font-semibold text-gray-800 text-sm leading-tight">{g.title}</h3>
+                    <span className={`text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0 ${STATUS_COLOR[g.status]}`}>{g.status}</span>
+                  </div>
+                  <p className="text-gray-500 text-xs line-clamp-2 mb-2">{g.description}</p>
+                  <div className="flex items-center justify-between text-xs text-gray-400">
+                    <span>✅ {g.tasks.completed}/{g.tasks.total} tasks</span>
+                    <span>📅 {new Date(g.target_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <div className="h-2 bg-gray-100 rounded-full">
+                  <div className="h-2 rounded-full transition-all duration-700" style={{ width: `${g.progress}%`, backgroundColor: ringColor }} />
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Task Detail Panel */}
+      {selected && (
+        <div className="card border-l-4 border-blue-500">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="font-heading font-semibold text-gray-800">{selected.title}</h3>
+              <p className="text-sm text-gray-500 mt-0.5">{doneTasks}/{selectedGoalTasks.length} tasks completed</p>
+            </div>
+            <button onClick={() => setSelected(null)} className="text-gray-400 hover:text-gray-600 text-xl">×</button>
           </div>
-        </form>
-      </Modal>
+
+          {/* Task progress bar */}
+          <div className="mb-4">
+            <div className="flex justify-between text-xs text-gray-500 mb-1">
+              <span>Task Progress</span>
+              <span>{Math.round(doneTasks/selectedGoalTasks.length*100)}%</span>
+            </div>
+            <div className="h-3 bg-gray-100 rounded-full overflow-hidden">
+              <div className="h-3 bg-blue-500 rounded-full transition-all duration-700"
+                style={{ width: `${Math.round(doneTasks/selectedGoalTasks.length*100)}%` }} />
+            </div>
+            <div className="flex gap-4 mt-2 text-xs">
+              <span className="text-green-600 font-medium">✓ {doneTasks} done</span>
+              <span className="text-gray-400">{selectedGoalTasks.length - doneTasks} remaining</span>
+            </div>
+          </div>
+
+          <div className="space-y-2 max-h-72 overflow-y-auto">
+            {selectedGoalTasks.map(t => (
+              <div key={t.id} className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-gray-50 transition-colors">
+                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${t.is_completed ? 'bg-green-500 border-green-500' : 'border-gray-300'}`}>
+                  {t.is_completed && <span className="text-white text-xs">✓</span>}
+                </div>
+                <span className={`flex-1 text-sm ${t.is_completed ? 'line-through text-gray-400' : 'text-gray-700'}`}>{t.title}</span>
+                <span className={`text-xs px-2 py-0.5 rounded-full ${t.is_completed ? 'bg-green-100 text-green-600' : 'bg-yellow-100 text-yellow-600'}`}>
+                  {t.is_completed ? 'Done' : 'Pending'}
+                </span>
+                <span className="text-xs text-gray-400 ml-1">{new Date(t.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
