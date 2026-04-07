@@ -1,0 +1,10 @@
+const router = require('express').Router();
+const { authenticate } = require('../middlewares/auth.middleware');
+const ctrl = require('../controllers/studyPlan.controller');
+router.use(authenticate);
+router.get('/', ctrl.getAll);
+router.post('/', ctrl.create);
+router.get('/goal/:goalId', ctrl.getByGoal);
+router.put('/:id', ctrl.update);
+router.delete('/:id', ctrl.remove);
+module.exports = router;
